@@ -18,7 +18,7 @@ def get_model(model_name: str):
         raise ValueError(f"Unsupported model: {model_name}. Choose from {list(models.keys())}")
     return models[model_name]
 
-                                            
+
 
 def compare_pipelines(X, y, model_name: str = "SVC", cv_folds: int = 5) -> dict:
     """
@@ -54,10 +54,7 @@ def compare_pipelines(X, y, model_name: str = "SVC", cv_folds: int = 5) -> dict:
         verdict = "No numeric inflation on this split, but pre-CV scaling is still a data leakage bug."
 
     return {
-        "model_name": model_name,
-        "cv_folds": cv_folds,
-        "leaky_cv_mean": round(leaky_mean, 4),
-        "leaky_cv_std": round(leaky_std, 4),
+        "model_name": model_name,"cv_folds": cv_folds,"leaky_cv_mean": round(leaky_mean, 4),"leaky_cv_std": round(leaky_std, 4),
         "clean_cv_mean": round(clean_mean, 4),
         "clean_cv_std": round(clean_std, 4),
         "inflation_delta": delta,
