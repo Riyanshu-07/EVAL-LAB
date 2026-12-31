@@ -2,10 +2,10 @@ from fastapi import FastAPI, UploadFile, File, Form
 from sklearn.datasets import load_breast_cancer
 import pandas as pd
 import io
-
 from backend.core.pipelines import compare_pipelines
 from backend.core.detectors import run_all_detectors
 from backend.core.sweep import run_svc_sweep
+from backend.core.benchmarks import load_benchmark
 
 app = FastAPI(title="EvalLab API", version="0.1.0")
 
@@ -20,13 +20,12 @@ async def analyze_dataset(
     model_name: str = Form("SVC"),
     cv_folds: int = Form(5),
     use_demo: bool = Form(True),
+    case_study: str = Form("clean_breast_cancer"),
     target_column: str = Form("target"),
     file: UploadFile = File(None),
 ):
     if use_demo or file is None:
-        data = load_breast_cancer(as_frame=True)
-        X, y = data.data, data.target
-        dataset_name = "Breast Cancer (Pre-loaded Demo)"
+        X, y, dataset_name = load_benchmark(case_study)
     else:
         content = await file.read()
         df = pd.read_csv(io.BytesIO(content))

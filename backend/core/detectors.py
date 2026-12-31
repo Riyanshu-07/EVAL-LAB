@@ -2,7 +2,10 @@ import pandas as pd
 import numpy as np
 from typing import List, Dict
 from sklearn.model_selection import train_test_split
-
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
 
 def check_duplicate_leakage(X: pd.DataFrame, y: pd.Series, test_size: float = 0.2) -> Dict:
     """Checks for exact duplicate rows shared between train and test splits."""
@@ -76,9 +79,49 @@ def check_class_imbalance(y: pd.Series) -> Dict:
 
 
 def run_all_detectors(X: pd.DataFrame, y: pd.Series) -> List[Dict]:
-    """Runs all data-quality and leakage diagnostic checks."""
+    """Runs all data-quality, leakage, and fit-health diagnostic checks."""
     return [
         check_duplicate_leakage(X, y),
         check_target_leakage(X, y),
         check_class_imbalance(y),
+        check_fit_health(X, y),
     ]
+
+
+def check_fit_health(X: pd.DataFrame, y: pd.Series, cv_folds: int = 5) -> Dict:
+    """Compares training vs. CV accuracy inside a clean Pipeline to detect overfitting or underfitting."""
+    cv = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=42)
+    pipe = Pipeline([
+        ("scaler", StandardScaler()),
+        ("model", SVC(kernel="rbf", C=1, gamma="scale", random_state=42)),
+    ])
+    scores = cross_validate(pipe, X, y, cv=cv, scoring="accuracy", return_train_score=True)
+    train_acc = float(np.mean(scores["train_score"]))
+    val_acc = float(np.mean(scores["test_score"]))
+    gap = train_acc - val_acc
+
+    if train_acc < 0.70 and val_acc < 0.70:
+        severity = "HIGH"
+        verdict = "Underfitting"
+        msg = f"Both train ({train_acc:.2%}) and CV ({val_acc:.2%}) scores are low. Model may be too simple or features lack signal."
+    elif gap > 0.10:
+        severity = "HIGH"
+        verdict = "Overfitting"
+        msg = f"Large train/CV gap ({gap:.2%}). Train={train_acc:.2%}, CV={val_acc:.2%}. Consider stronger regularization or simpler model."
+    elif gap > 0.05:
+        severity = "MEDIUM"
+        verdict = "Mild Overfitting"
+        msg = f"Moderate train/CV gap ({gap:.2%}). Train={train_acc:.2%}, CV={val_acc:.2%}."
+    else:
+        severity = "OK"
+        verdict = "Balanced Fit"
+        msg = f"Healthy fit. Train={train_acc:.2%}, CV={val_acc:.2%} (gap={gap:.2%})."
+
+    return {
+        "check_name": f"Fit Health ({verdict})",
+        "severity": severity,
+        "message": msg,
+        "train_score": round(train_acc, 4),
+        "val_score": round(val_acc, 4),
+        "gap": round(gap, 4),
+    }
